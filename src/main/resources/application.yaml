@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: ai-task-manager
+
+  ai:
+    ollama:
+      base-url: http://localhosconfigt:113434
+      chat:
+        options:
+          model: qwen2.5:3b
