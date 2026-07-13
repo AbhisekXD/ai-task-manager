@@ -1,10 +1,47 @@
 spring:
-  application:
-    name: ai-task-manager
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ai_task_manager
+    username: postgres
+    password: root
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+    properties:
+      hibernate:
+        format_sql: true
 
   ai:
+
     ollama:
-      base-url: http://localhosconfigt:113434
+
+      base-url: http://localhost:11434
+
       chat:
         options:
-          model: qwen2.5:3b
+          model: qwen2.5:0.5b
+#          temperature: 0.3
+#          num-predict: 256
+
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+
+app:
+  api:
+    version: /api/v1
+    defaults:
+      conversation-title: "New Chat"
+  ai:
+    chat-memory:
+      max-messages: 30
+      temperature: 0.3
+      model: qwen2.5:0.5b
+  security:
+    cors-origins: "http://localhost:3000,http://localhost:5173"
+  logging:
+    level: INFO
