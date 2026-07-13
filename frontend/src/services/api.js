@@ -186,4 +186,57 @@ export const api = {
     if (!response.ok) throw new Error('Service unavailable')
     return response.json()
   },
+
+  // Task endpoints
+  fetchTasks: async ({ status, priority, search, page = 0, size = 20 } = {}) => {
+    const params = new URLSearchParams({ page, size })
+    if (status) params.set('status', status)
+    if (priority) params.set('priority', priority)
+    if (search) params.set('search', search)
+
+    const response = await fetch(`${API_BASE}/tasks?${params.toString()}`)
+    if (!response.ok) throw new Error('Failed to fetch tasks')
+    const data = await response.json()
+    return data.data
+  },
+
+  createTask: async (task) => {
+    const response = await fetch(`${API_BASE}/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(task),
+    })
+    if (!response.ok) throw new Error('Failed to create task')
+    const data = await response.json()
+    return data.data
+  },
+
+  updateTask: async (id, task) => {
+    const response = await fetch(`${API_BASE}/tasks/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(task),
+    })
+    if (!response.ok) throw new Error('Failed to update task')
+    const data = await response.json()
+    return data.data
+  },
+
+  updateTaskStatus: async (id, status) => {
+    const response = await fetch(`${API_BASE}/tasks/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    })
+    if (!response.ok) throw new Error('Failed to update task status')
+    const data = await response.json()
+    return data.data
+  },
+
+  deleteTask: async (id) => {
+    const response = await fetch(`${API_BASE}/tasks/${id}`, {
+      method: 'DELETE',
+    })
+    if (!response.ok) throw new Error('Failed to delete task')
+  },
 }

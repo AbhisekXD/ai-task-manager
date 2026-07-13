@@ -1,9 +1,9 @@
 import { useThemeStore } from '../store/themeStore'
 import { useConversationStore } from '../store/conversationStore'
 import { useChatStore } from '../store/chatStore'
-import { Sun, Moon, Menu } from 'lucide-react'
+import { Sun, Moon, Menu, MessageSquare, ListChecks } from 'lucide-react'
 
-export default function Header() {
+export default function Header({ view, onViewChange }) {
   const isDark = useThemeStore((state) => state.isDark)
   const toggleTheme = useThemeStore((state) => state.toggleTheme)
   const currentConversationId = useChatStore((state) => state.currentConversationId)
@@ -18,17 +18,46 @@ export default function Header() {
           <Menu size={20} />
         </button>
         <h1 className="text-lg font-semibold">
-          {currentConversation?.title || 'AI Task Manager'}
+          {view === 'chat'
+            ? currentConversation?.title || 'AI Task Manager'
+            : 'Tasks'}
         </h1>
       </div>
 
-      <button
-        onClick={toggleTheme}
-        className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors"
-        title={isDark ? 'Light mode' : 'Dark mode'}
-      >
-        {isDark ? <Sun size={20} /> : <Moon size={20} />}
-      </button>
+      <div className="flex items-center gap-2">
+        <div className="flex bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
+          <button
+            onClick={() => onViewChange('chat')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm transition-colors ${
+              view === 'chat'
+                ? 'bg-white dark:bg-gray-700 shadow-sm'
+                : 'text-gray-500 dark:text-gray-400'
+            }`}
+          >
+            <MessageSquare size={15} />
+            Chat
+          </button>
+          <button
+            onClick={() => onViewChange('tasks')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm transition-colors ${
+              view === 'tasks'
+                ? 'bg-white dark:bg-gray-700 shadow-sm'
+                : 'text-gray-500 dark:text-gray-400'
+            }`}
+          >
+            <ListChecks size={15} />
+            Tasks
+          </button>
+        </div>
+
+        <button
+          onClick={toggleTheme}
+          className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors"
+          title={isDark ? 'Light mode' : 'Dark mode'}
+        >
+          {isDark ? <Sun size={20} /> : <Moon size={20} />}
+        </button>
+      </div>
     </header>
   )
 }
