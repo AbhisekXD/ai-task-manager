@@ -168,41 +168,118 @@ Purpose: Persistent storage of all messages for UI display
 
 ---
 
-## Evolution Path (Future Phases)
+## Evolution Path
 
-### Phase 4: Task Manager
+### Phase 4: Task Manager ✅
 ```
 ChatMessage stores conversation context
     ↓
-Frontend shows tasks mentioned in chat
+Frontend shows tasks in dedicated Tasks view
     ↓
-Users can reference tasks in conversations
+Users can create/edit/delete tasks
+    ↓
+Manual + AI-driven task management
 ```
 
-### Phase 5: AI Tool Calling
+### Phase 5: AI Tool Calling ⚠️ (Implemented, Unreliable)
 ```
-AI reads messages from ChatMessage
+ChatServiceImpl includes TaskToolService
     ↓
-AI extracts task intent
+AI reads task tools via Spring AI
+    ↓
+AI extracts intent ("create task for...")
     ↓
 AI calls createTask() tool
     ↓
-Tool result stored back in ChatMessage
+Result returned to user
+```
+**Note:** Works intermittently with qwen2.5; more reliable with capable models.
+
+### Phase 6: RAG (Retrieval Augmented Generation) 🚀
+```
+User uploads document
+    ↓
+PDF Parser extracts text
+    ↓
+Text chunked into segments
+    ↓
+Spring AI EmbeddingModel generates vectors
+    ↓
+Vectors stored in pgvector (PostgreSQL extension)
+    ↓
+User query:
+    ├── Embed query vector
+    ├── Similarity search in pgvector
+    ├── Retrieve top-K relevant chunks
+    └── Inject into chat context
+        ↓
+    LLM answers with document context
 ```
 
-### Phase 8: RAG (Retrieval Augmented Generation)
+**RAG Data Flow:**
 ```
-ChatMessage gets indexed into vector DB
+Document Upload
     ↓
-User uploads documents
+Document Entity (filename, content, embedding)
     ↓
-Embeddings created from documents
+DocumentService.uploadDocument()
+    ├── Extract text (PDF Parser)
+    ├── Chunk text (512-token chunks)
+    ├── Generate embeddings (EmbeddingModel)
+    └── Store in documents table
     ↓
-When user asks question:
-    ├── Search ChatMessage history
-    ├── Search document embeddings
-    └── Combine results → LLM
+Chat Query
+    ↓
+ChatServiceImpl.streamChat()
+    ├── Embed user query
+    ├── Call DocumentRepository.findBySimilarity()
+    ├── Retrieve top-3 relevant chunks
+    └── Inject: "Based on your documents: [chunks]..."
+    ↓
+LLM response with grounded context
 ```
+
+### Phase 7: Agentic AI 🚀
+```
+User Goal: "Plan my week"
+    ↓
+AgentOrchestrator.executeWorkflow()
+    ├── PlanningAgent: Analyze tasks + deadlines
+    ├── AnalysisAgent: Categorize by priority
+    ├── ExecutionAgent: Create optimized schedule
+    └── ToolAgent: Create reminder tasks
+    ↓
+Multi-step execution with retries
+    ↓
+Return: Plan + Created Tasks
+```
+
+**Agent Architecture:**
+```
+User Request
+    ↓
+AgentOrchestrator (router & state machine)
+    ├── PlanningAgent
+    │   ├── Goal analysis
+    │   ├── Step decomposition
+    │   └── Context assembly
+    ├── ExecutionAgent
+    │   ├── Tool calling (createTask, etc.)
+    │   ├── Retry logic
+    │   └── Error recovery
+    ├── MemoryManager
+    │   ├── Context window management
+    │   ├── Intermediate result storage
+    │   └── Agent communication
+    └── Stream planning steps via SSE
+    ↓
+Final result: Plan + Actions
+```
+
+**Example Agent Workflows:**
+1. "Plan my week" → Read tasks → Categorize → Schedule → Create reminders
+2. "Extract tasks from document" → Retrieve doc via RAG → Parse intent → Create tasks
+3. "Suggest next task" → Analyze history → Find patterns → Recommend
 
 ---
 
@@ -313,24 +390,182 @@ Currently: ⚠️ **Open for local development only**
 
 ---
 
-## Performance Optimizations (Phase 4+)
+---
 
+## RAG Architecture (Phase 6)
+
+### Tables
+```sql
+CREATE TABLE documents (
+    id UUID PRIMARY KEY,
+    filename VARCHAR(255) NOT NULL,
+    content TEXT,
+    embedding vector(1536),           -- Spring AI embedding dimension
+    created_at TIMESTAMP DEFAULT NOW(),
+    CONSTRAINT documents_embedding_required CHECK (embedding IS NOT NULL)
+);
+
+-- Vector similarity index for fast search
+CREATE INDEX documents_embedding_index 
+    ON documents USING ivfflat (embedding vector_cosine_ops) 
+    WITH (lists = 100);
+```
+
+### Service Layer Flow
+```
+1. DocumentUploadController (POST /api/v1/documents/upload)
+   ├── Receive multipart file
+   ├── Call DocumentService.uploadDocument()
+   └── Return DocumentResponse
+
+2. DocumentService.uploadDocument()
+   ├── PDFParser.extractText(file) → String
+   ├── TextChunker.chunk(text) → List<String> (512-token chunks)
+   ├── For each chunk:
+   │   └── EmbeddingService.generateEmbedding(chunk) → vector
+   ├── Create Document entities with embeddings
+   ├── Save to DocumentRepository
+   └── Return created documents
+
+3. ChatServiceImpl.streamChat() (modified for RAG)
+   ├── Embed user query
+   ├── Call DocumentRepository.findBySimilarity(queryEmbedding, limit=3)
+   ├── Retrieve relevant document chunks
+   ├── Build context: "Based on the following documents: [chunks]"
+   ├── Inject context into LLM prompt
+   └── Stream LLM response with grounded context
+```
+
+### Query Optimization
+```
+Query: "How do I configure Spring AI?"
+
+1. Embed query → vector
+2. pgvector similarity search:
+   SELECT id, filename, content, 1 - (embedding <=> query_vector) AS similarity
+   FROM documents
+   ORDER BY similarity DESC
+   LIMIT 3
+3. Inject top-3 results into prompt
+4. LLM answers with document context
+```
+
+---
+
+## Agentic AI Architecture (Phase 7)
+
+### Agent Types
+```
+- PlanningAgent
+  Input: Goal, context
+  Output: Execution plan (list of steps)
+  
+- ExecutionAgent
+  Input: Plan steps, available tools
+  Output: Executed actions, results
+  
+- MemoryAgent
+  Input: Execution state, intermediate results
+  Output: Maintained context across steps
+  
+- ReflectionAgent
+  Input: Execution results
+  Output: Success/failure analysis, retries
+```
+
+### Agent Orchestration Loop
+```
+Goal: "Plan my week"
+    ↓
+1. Planning Phase
+   ├── Read all tasks from database
+   ├── Embed goal into context
+   ├── LLM generates: [ Step 1, Step 2, Step 3 ]
+   └── Stream planning progress
+
+2. Execution Phase
+   ├── For each step:
+   │   ├── Parse step (tool name, args)
+   │   ├── Call tool (createTask, updateTask, etc.)
+   │   ├── Store result in MemoryManager
+   │   ├── If error: ExecutionAgent retries
+   │   └── Stream result to user
+   └── Continue to next step
+
+3. Reflection Phase
+   ├── Analyze all results
+   ├── Check for failures
+   ├── If needed: Replan and retry
+   └── Return final result
+
+    ↓
+Result: { steps, actions, createdTasks, status }
+```
+
+### Service Classes
+```
+AgentOrchestrator
+├── orchestrate(workflow: String, goal: String) → ExecutionResult
+├── route(goal) → Agent type
+└── executeWorkflow() → planning → execution → reflection
+
+WorkflowRegistry
+├── "plan_week" → PlanningAgent → ExecutionAgent
+├── "extract_tasks" → RAGAgent → ExecutionAgent
+└── "suggest_next" → AnalysisAgent → RecommendationAgent
+
+MemoryManager
+├── store(key, value)
+├── retrieve(key)
+├── getContext() → Map<String, Object>
+└── clearOldContext()
+
+AgentUtils
+├── parseToolCall(text) → { toolName, args }
+├── formatResult(result) → String
+└── retryWithBackoff(fn, maxRetries)
+```
+
+---
+
+## Performance Optimizations
+
+### Phase 4+
 - [ ] Add indexes on `conversation_id`, `created_at`
 - [ ] Implement message pagination (load 50 at a time)
 - [ ] Cache conversation list in Redis
-- [ ] Add search index for full-text search
-- [ ] Archive old conversations
-- [ ] Implement soft deletes
+
+### Phase 6 (RAG)
+- [ ] pgvector IVFFLAT index for fast similarity search
+- [ ] Batch embedding generation
+- [ ] Cache embeddings in Redis
+- [ ] Document chunking strategy optimization
+- [ ] Embedding dimension tuning (1536 default)
+
+### Phase 7 (Agents)
+- [ ] Agent execution result caching
+- [ ] Retry backoff optimization
+- [ ] Tool execution parallel batching
+- [ ] Memory manager cleanup job
 
 ---
 
 ## Summary
 
-**ChatMessage Entity** is essential for:
-1. ✅ Persisting messages across application restarts
-2. ✅ Loading chat history when page refreshes
-3. ✅ Building future features (search, RAG, archives)
-4. ✅ Supporting audit trails and compliance
-5. ✅ Enabling analytics on conversations
+**Current Architecture (Phase 4):**
+1. ✅ Chat with streaming SSE
+2. ✅ Persistent conversation memory
+3. ✅ Task management (CRUD)
+4. ✅ Tool calling infrastructure (unreliable with qwen2.5)
 
-Without it, users would lose all messages every time they close the browser!
+**Next: RAG (Phase 6)**
+1. 🚀 Document upload & parsing
+2. 🚀 Embedding generation
+3. 🚀 Vector similarity search (pgvector)
+4. 🚀 Context injection into chat
+
+**Next: Agentic AI (Phase 7)**
+1. 🚀 Multi-step planning
+2. 🚀 Tool calling via agents
+3. 🚀 Automatic workflow execution
+4. 🚀 Streaming progress to frontend

@@ -70,10 +70,16 @@
 			<scope>runtime</scope>
 		</dependency>
 
-		<!-- Spring AI Ollama -->
+		<!-- Spring AI Ollama (Local LLM) -->
 		<dependency>
 			<groupId>org.springframework.ai</groupId>
 			<artifactId>spring-ai-starter-model-ollama</artifactId>
+		</dependency>
+
+		<!-- Spring AI Google GenAI (Gemini) -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-starter-model-google-genai</artifactId>
 		</dependency>
 
 		<!-- Spring AI JDBC Chat Memory -->

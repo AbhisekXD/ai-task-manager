@@ -2,9 +2,12 @@
 
 ## Tech Stack
 - **Backend**: Java 21, Spring Boot 3.5.x, Spring AI 1.1.8, Maven
-- **LLM**: Ollama (local) with Qwen/Gemma model
-- **Database**: PostgreSQL, Spring Data JPA
-- **Frontend**: HTML/CSS/JavaScript (vanilla)
+- **LLM Providers** (switch via one config line, see `docs/LLM_PROVIDER_ARCHITECTURE.md`):
+  - Ollama (local, free, self-hosted) — default
+  - Google Gemini (needs `GOOGLE_API_KEY`)
+  - Easy to add more (OpenAI, Claude, etc.) — just add the Spring AI starter
+- **Database**: PostgreSQL, Spring Data JPA, pgvector
+- **Frontend**: React.js, Vite, Zustand, Tailwind CSS
 - **Chat Memory**: Spring AI ChatMemory with JDBC
 
 ---
@@ -37,92 +40,192 @@ GET    /api/v1/conversations
 GET    /api/v1/conversations/{id}
 PUT    /api/v1/conversations/{id}
 DELETE /api/v1/conversations/{id}
-POST   /api/v1/chat (with streaming)
+POST   /api/v1/chat/stream (with streaming)
 GET    /api/v1/chat/history/{conversationId}
 ```
 
 ---
 
-## 🟡 Phase 3 — Better Chat Experience (90% DONE)
+## ✅ Phase 3 — Better Chat Experience (DONE)
 
 ### Backend ✅
 - ✅ Conversation CRUD
 - ✅ Chat history API
 - ✅ Exception handling
+- ✅ Pause/resume/cancel streaming
 
-### Frontend 🟡
+### Frontend ✅
 - ✅ Sidebar with conversation list
 - ✅ Create/rename/delete conversations
 - ✅ Dark mode toggle
 - ✅ LocalStorage persistence
-- ⏳ Conversation timestamps
-- ⏳ Message count display
-- ⏳ Mobile responsive UI
-- ⏳ Search conversations
-- ⏳ Settings page
+- ✅ Chat interface with streaming
+- ✅ Edit & regenerate message
+- ✅ Responsive UI
 
 ---
 
-## 🟡 Phase 4 — Task Manager Backend
+## ✅ Phase 4 — Task Manager (DONE)
 
-### Entity & Database
-- [ ] Task entity (id, title, description, status, priority, dueDate, createdAt, updatedAt)
-- [ ] Category entity (optional)
-- [ ] TaskRepository
-- [ ] Database migrations
+### Backend ✅
+- ✅ Task entity (id, title, description, status, priority, dueDate, createdAt, updatedAt)
+- ✅ TaskRepository with JPA Specifications
+- ✅ TaskService interface + impl
+- ✅ TaskController with full CRUD
+- ✅ DTOs (CreateTaskRequest, UpdateTaskRequest, TaskResponse)
+- ✅ Mapper (Task ↔ TaskResponse)
+- ✅ CRUD operations
+- ✅ Pagination & filtering
+- ✅ Sorting by createdAt (DESC)
+- ✅ Search by title/description
+- ✅ Status filtering (TODO, IN_PROGRESS, DONE)
+- ✅ Priority filtering (HIGH, MEDIUM, LOW)
+- ✅ Validation
 
-### API Layer
-- [ ] TaskService interface + impl
-- [ ] TaskController
-- [ ] DTOs (CreateTaskRequest, UpdateTaskRequest, TaskResponse)
-- [ ] Mapper (Task ↔ TaskResponse)
+### Frontend ✅
+- ✅ Tasks view with CRUD
+- ✅ Dynamic filtering (status, priority, search)
+- ✅ Pagination
+- ✅ Task creation modal
+- ✅ Task editing modal
+- ✅ Quick status change dropdown
+- ✅ Task deletion with confirmation
+- ✅ Responsive UI
 
-### Features
-- [ ] CRUD operations
-- [ ] Pagination & filtering
-- [ ] Sorting
-- [ ] Search by title/description
-- [ ] Status filtering (TODO, IN_PROGRESS, DONE)
-- [ ] Priority filtering (HIGH, MEDIUM, LOW)
-- [ ] Validation
-
-**Example Endpoints:**
+**API Endpoints:**
 ```
 POST   /api/v1/tasks
-GET    /api/v1/tasks?page=0&size=10&status=TODO&priority=HIGH
+GET    /api/v1/tasks?page=0&size=20&status=TODO&priority=HIGH&search=spring
 GET    /api/v1/tasks/{id}
 PUT    /api/v1/tasks/{id}
+PATCH  /api/v1/tasks/{id}/status
 DELETE /api/v1/tasks/{id}
-GET    /api/v1/tasks/search?q=learn
 ```
 
 ---
 
-## 🟡 Phase 5 — AI Tool Calling
+## 🔄 Phase 5 — AI Tool Calling (IN PROGRESS)
 
 Enable AI to execute backend operations.
 
-### Features
-- [ ] Spring AI @Tool annotations
-- [ ] Function calling integration
-- [ ] Tool execution (createTask, updateTask, deleteTask, getTasks)
-- [ ] Tool response handling
-- [ ] User confirmation before execution
+### Status
+- ✅ TaskToolService with @Tool methods
+- ✅ Spring AI tool registration
+- ⚠️ Inconsistent tool calling (qwen2.5 model limitation)
 
-**Example:**
+### Features (Implemented)
+- ✅ Spring AI @Tool annotations
+- ✅ createTask() tool
+- ✅ listTasks() tool with filters
+- ✅ getTask() tool
+- ✅ updateTaskStatus() tool
+- ✅ deleteTask() tool
+- ✅ Tool response formatting
+
+**Note:** Tool calling works intermittently with qwen2.5. Reliable with more capable models (Mistral, etc.)
+
+---
+
+## 🚀 Phase 6 — RAG (Retrieval Augmented Generation) (NEXT)
+
+AI answers from your own documents.
+
+### Planned Features
+- [ ] pgvector integration (vector DB in PostgreSQL)
+- [ ] Document entity (id, filename, content, embedding, createdAt)
+- [ ] Document upload endpoint (PDF, TXT, DOCX)
+- [ ] PDF parsing (Apache PDFBox)
+- [ ] Text chunking strategy
+- [ ] Embedding generation (Spring AI embedding models)
+- [ ] Vector storage in pgvector
+- [ ] Similarity search
+- [ ] Hybrid search (vector + keyword)
+- [ ] Metadata filtering
+- [ ] RAG retrieval injection into chat context
+
+**Flow:**
 ```
-User: "Create a task to learn Spring AI tomorrow"
+Upload Document
          ↓
-LLM detects tool call
+Extract Text / Chunk (configurable strategy)
          ↓
-Execute createTask()
+Generate Embeddings (using Spring AI)
          ↓
-Return result to user
+Store Vectors in pgvector
+         ↓
+User Query
+         ↓
+Similarity Search (semantic + keyword)
+         ↓
+Inject Retrieved Context into LLM
+         ↓
+LLM Answer
+```
+
+**API Endpoints:**
+```
+POST   /api/v1/documents/upload      (upload file)
+GET    /api/v1/documents             (list)
+GET    /api/v1/documents/{id}        (get)
+DELETE /api/v1/documents/{id}        (delete)
+POST   /api/v1/documents/search      (semantic search)
 ```
 
 ---
 
-## 🟡 Phase 6 — Authentication
+## 🚀 Phase 7 — Agentic AI (NEXT)
+
+Multi-step autonomous workflows with planning & execution.
+
+### Planned Features
+- [ ] Agent orchestration (loop: plan → act → observe)
+- [ ] Multi-step planning capability
+- [ ] Memory/context management across steps
+- [ ] Retry logic with backoff
+- [ ] Tool chaining (task creation → scheduling → reminders)
+- [ ] Agent state machine
+- [ ] Stream planning steps to frontend
+- [ ] Execution logging
+
+**Example Workflows:**
+```
+"Plan my week" 
+         ↓
+Agent reads all tasks
+         ↓
+Agent categorizes by priority
+         ↓
+Agent creates schedule
+         ↓
+Agent creates reminder tasks
+         ↓
+Return plan + actions
+```
+
+```
+"Extract tasks from this document"
+         ↓
+Agent reads document
+         ↓
+Agent identifies tasks
+         ↓
+Agent extracts due dates
+         ↓
+Agent creates tasks via tool call
+         ↓
+Return created tasks
+```
+
+**API Endpoint:**
+```
+POST /api/v1/agents/execute
+Body: { agentType, goal, context }
+Response: { steps, actions, result }
+```
+
+---
+
+## 🔮 Phase 8+ — Advanced Features (Future)
 
 - [ ] Spring Security config
 - [ ] User entity

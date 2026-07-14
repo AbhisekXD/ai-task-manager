@@ -1,9 +1,11 @@
 package com.abhisek.ai_task_manager.service.impl;
 
+import com.abhisek.ai_task_manager.config.LlmProviderFactory;
 import com.abhisek.ai_task_manager.constant.ApiConstants;
 import com.abhisek.ai_task_manager.exception.ChatException;
 import com.abhisek.ai_task_manager.exception.ValidationException;
 import com.abhisek.ai_task_manager.service.ChatService;
+import com.abhisek.ai_task_manager.service.TaskToolService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -19,6 +21,8 @@ public class ChatServiceImpl implements ChatService {
 
     private final ChatClient chatClient;
     private final ChatMemory chatMemory;
+    private final TaskToolService taskToolService;
+    private final LlmProviderFactory llmProviderFactory;
 
     // NOTE: no @Transactional here. This method returns a reactive Flux that is
     // subscribed to *after* the method returns. A servlet (imperative) transaction
@@ -29,7 +33,8 @@ public class ChatServiceImpl implements ChatService {
             String conversationId,
             String message
     ) {
-        log.debug("Starting chat stream for conversation: {}", conversationId);
+        String provider = llmProviderFactory.getActiveProvider();
+        log.debug("Starting chat stream for conversation: {} (provider: {})", conversationId, provider);
 
         if (message == null || message.trim().isEmpty()) {
             log.warn("Attempt to send empty message for conversation: {}", conversationId);
@@ -38,8 +43,11 @@ public class ChatServiceImpl implements ChatService {
 
         long start = System.currentTimeMillis();
 
-        return chatClient
+        log.debug("Building prompt with tools for conversation: {} using {} provider", conversationId, provider);
+
+        var promptSpec = chatClient
                 .prompt()
+                .tools(taskToolService)
                 .advisors(
                         MessageChatMemoryAdvisor.builder(chatMemory)
                                 .build()
@@ -50,7 +58,9 @@ public class ChatServiceImpl implements ChatService {
                                 conversationId
                         )
                 )
-                .user(message)
+                .user(message);
+
+        return promptSpec
                 .stream()
                 .content()
                 .doOnComplete(() ->
